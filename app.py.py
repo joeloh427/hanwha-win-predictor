@@ -3,6 +3,7 @@
 
 실행: python app.py   (먼저 python model.py 로 모델 파일 생성)
 기능 1) 2027 예상 승수·승률 예측
+기능 2) 포스트시즌(5강) 진출 가능성 판정
 """
 import math
 
@@ -93,6 +94,27 @@ def feature_wins(pipe, meta):
         print(f"▶ {meta['latest_year']}시즌 실제 {meta['latest_wins']:.0f}승 대비 {w - meta['latest_wins']:+.1f}승")
 
 
+# ------------------------------------------------------------ 기능 2
+def feature_postseason(pipe, meta):
+    print("\n=== 기능 2. 포스트시즌 진출 가능성 ===")
+    x = get_scenario(meta)
+    w = predict(pipe, meta, x)
+    c = meta["cutoffs"]
+    y0, y1 = meta["years"]
+    print(f"\n▶ 예상 승수: {w:.1f}승")
+    print(f"  (과거 {y0}~{y1}시즌 평균: 1위 {c[1]['mean']:.1f}승 / 2위 {c[2]['mean']:.1f}승 / 5위 {c[5]['mean']:.1f}승)")
+    rows = [("포스트시즌(5위 이내)", 5), ("플레이오프 직행(2위 이내)", 2), ("정규시즌 1위", 1)]
+    for label, k in rows:
+        sigma = math.sqrt(meta["metrics"]["cv_rmse"] ** 2 + c[k]["std"] ** 2)
+        p = prob_at_least(w, sigma, c[k]["mean"])
+        print(f"▶ {label:<16} 가능성 약 {p * 100:4.0f}%")
+    p5 = prob_at_least(w, math.sqrt(meta["metrics"]["cv_rmse"] ** 2 + c[5]["std"] ** 2), c[5]["mean"])
+    verdict = ("매우 유력" if p5 >= 0.8 else "유력" if p5 >= 0.6 else "경합" if p5 >= 0.4
+               else "다소 어려움" if p5 >= 0.2 else "어려움")
+    print(f"▶ 종합 판정: 포스트시즌 진출 {verdict}")
+    print("  ※ 모델 오차와 시즌별 순위 컷 변동을 함께 반영한 통계적 근사값입니다.")
+
+
 # ------------------------------------------------------------ 메인
 def main():
     try:
@@ -102,9 +124,9 @@ def main():
     pipe, meta = saved["pipeline"], saved["meta"]
     print(f"{meta['team']} 이글스 2027 시즌 승수 예측기 "
           f"(모델: {meta['model_name']}, Test R² = {meta['metrics']['test_r2']:.3f})")
-    menu = {"1": feature_wins}
+    menu = {"1": feature_wins, "2": feature_postseason}
     while True:
-        print("\n[메뉴] 1) 예상 승수  q) 종료")
+        print("\n[메뉴] 1) 예상 승수  2) 포스트시즌 가능성  q) 종료")
         s = input("선택: ").strip().lower()
         if s == "q":
             print("종료합니다.")
@@ -112,7 +134,7 @@ def main():
         if s in menu:
             menu[s](pipe, meta)
         else:
-            print("1, q 중에서 선택해주세요.")
+            print("1, 2, q 중에서 선택해주세요.")
 
 
 if __name__ == "__main__":
